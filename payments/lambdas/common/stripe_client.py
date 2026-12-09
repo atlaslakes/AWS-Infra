@@ -13,8 +13,12 @@ def get_or_create_customer(client, *, email, name, party_doctype, party_id, exis
     """Reuses existing_customer_id (the value already cached on the ERPNext
     party, if any) first. Falls back to a metadata search so a retry that lost
     track of the cached id still finds the same Customer instead of creating a
-    duplicate — mirrors the Dwolla client's get-or-create-by-cached-id pattern."""
-    if existing_customer_id:
+    duplicate — mirrors the Dwolla client's get-or-create-by-cached-id pattern.
+
+    A cached id that the current Stripe account doesn't know (left over from
+    another account, e.g. after switching test -> live) or that was deleted is
+    ignored, and a Customer is found or created as if none were cached."""
+    if existing_customer_id and _customer_exists(client, existing_customer_id):
         return existing_customer_id
 
     query = f"metadata['erpnext_party_doctype']:'{party_doctype}' AND metadata['erpnext_party_id']:'{party_id}'"
@@ -28,6 +32,16 @@ def get_or_create_customer(client, *, email, name, party_doctype, party_id, exis
         metadata={"erpnext_party_doctype": party_doctype, "erpnext_party_id": party_id},
     )
     return customer.id
+
+
+def _customer_exists(client, customer_id):
+    try:
+        customer = client.Customer.retrieve(customer_id)
+    except stripe.InvalidRequestError as e:
+        if getattr(e, "code", None) == "resource_missing":
+            return False
+        raise
+    return not getattr(customer, "deleted", False)
 
 
 def create_setup_intent(client, *, customer_id, payment_method_types=("card", "us_bank_account")):

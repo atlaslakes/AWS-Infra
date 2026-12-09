@@ -9,10 +9,12 @@ from common.auth import check_caller
 from common.config import stripe_config, erpnext_config
 from common.stripe_client import get_stripe_client, retrieve_setup_intent, retrieve_mandate
 from common.erpnext_client import ERPNextClient
+from common import responses as r
 
 _PARTY_DOCTYPES = {"Customer": "Customer", "Supplier": "Supplier"}
 
 
+@r.customer_facing("attach-payment-method")
 def handler(event, context):
     """POST /attach-payment-method
     Body: {
@@ -44,7 +46,8 @@ def handler(event, context):
 
     setup_intent = retrieve_setup_intent(client, setup_intent_id)
     if setup_intent.status != "succeeded":
-        return {"statusCode": 400, "body": json.dumps({"error": f"setup_intent status is {setup_intent.status!r}, not succeeded"})}
+        print(f"setup_intent {setup_intent_id} status is {setup_intent.status!r}, not succeeded")
+        return r.error(400, r.NOT_VERIFIED)
 
     payment_method_id = setup_intent.payment_method
     payment_method = client.PaymentMethod.retrieve(payment_method_id)
@@ -54,7 +57,7 @@ def handler(event, context):
     erp = ERPNextClient(erp_cfg["url"], erp_cfg["api_key"], erp_cfg["api_secret"])
     party = erp.get(party_doctype, party_id)
     if party is None:
-        return {"statusCode": 404, "body": json.dumps({"error": f"{party_doctype} {party_id} not found"})}
+        return r.error(404, r.ACCOUNT_NOT_FOUND)
 
     updates = {
         "custom_stripe_customer_id": setup_intent.customer,

@@ -8,6 +8,7 @@ from common.auth import check_caller
 from common.config import stripe_config, erpnext_config
 from common.stripe_client import get_stripe_client, get_or_create_customer, create_payment_intent
 from common.erpnext_client import ERPNextClient
+from common import responses as r
 
 _INVOICE_TYPES = {
     "Sales Invoice": "customer",
@@ -16,6 +17,7 @@ _INVOICE_TYPES = {
 _PARTY_DOCTYPE = {"Sales Invoice": "Customer", "Purchase Invoice": "Supplier"}
 
 
+@r.customer_facing("pay-now")
 def handler(event, context):
     """POST /pay-now
     Body: {"invoice_doctype": "Sales Invoice" | "Purchase Invoice", "invoice_name": "<ERPNext name>"}
@@ -44,22 +46,22 @@ def handler(event, context):
 
     invoice = erp.get(invoice_doctype, invoice_name)
     if invoice is None:
-        return {"statusCode": 404, "body": json.dumps({"error": f"{invoice_doctype} {invoice_name} not found"})}
+        return r.error(404, r.INVOICE_NOT_FOUND)
 
     amount = float(invoice.get("outstanding_amount") or 0)
     if amount <= 0:
-        return {"statusCode": 400, "body": json.dumps({"error": "invoice has no outstanding amount"})}
+        return r.error(400, r.INVOICE_PAID)
 
     party_field = _INVOICE_TYPES[invoice_doctype]
     party_doctype = _PARTY_DOCTYPE[invoice_doctype]
     party_id = invoice[party_field]
     party = erp.get(party_doctype, party_id)
     if party is None:
-        return {"statusCode": 404, "body": json.dumps({"error": f"{party_doctype} {party_id} not found"})}
+        return r.error(404, r.ACCOUNT_NOT_FOUND)
 
     email = (party.get("email_id") or "").strip()
     if not email:
-        return {"statusCode": 400, "body": json.dumps({"error": "party has no email on file"})}
+        return r.error(400, r.NO_EMAIL_PAY)
 
     stripe_cfg = stripe_config()
     client = get_stripe_client(stripe_cfg["secret_key"])
