@@ -8,10 +8,12 @@ from common.auth import check_caller
 from common.config import stripe_config, erpnext_config
 from common.stripe_client import get_stripe_client, get_or_create_customer, create_setup_intent
 from common.erpnext_client import ERPNextClient
+from common import responses as r
 
 _PARTY_DOCTYPES = {"Customer": "Customer", "Supplier": "Supplier"}
 
 
+@r.customer_facing("setup-intent")
 def handler(event, context):
     """POST /setup-intent
     Body: {"party_doctype": "Customer" | "Supplier", "party_id": "<ERPNext name>",
@@ -40,11 +42,11 @@ def handler(event, context):
     erp = ERPNextClient(erp_cfg["url"], erp_cfg["api_key"], erp_cfg["api_secret"])
     party = erp.get(party_doctype, party_id)
     if party is None:
-        return {"statusCode": 404, "body": json.dumps({"error": f"{party_doctype} {party_id} not found"})}
+        return r.error(404, r.ACCOUNT_NOT_FOUND)
 
     email = (body.get("email") or party.get("email_id") or "").strip()
     if not email:
-        return {"statusCode": 400, "body": json.dumps({"error": "email is required to create the Stripe Customer"})}
+        return r.error(400, r.NO_EMAIL_SAVE)
 
     customer_id = get_or_create_customer(
         client,
