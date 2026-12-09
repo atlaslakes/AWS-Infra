@@ -83,7 +83,6 @@ def handler(event, context):
         customer_id=customer_id,
         amount_cents=round(amount * 100),
         currency=currency,
-        payment_method_types=["card", "us_bank_account"],
         metadata={"invoice_doctype": invoice_doctype, "invoice_name": invoice_name},
         idempotency_key=f"payintent:{invoice_doctype}:{invoice_name}",
     )

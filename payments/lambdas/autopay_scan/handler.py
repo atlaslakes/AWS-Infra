@@ -101,7 +101,6 @@ def _process_invoice(erp, client, today,
                         "party": party_id})
         return
 
-    payment_method_types = ["us_bank_account"] if method_type == "Bank" else ["card"]
     currency = (inv.get("currency") or "usd").lower()
     installments = inv.get("custom_ach_installments") or []
 
@@ -122,7 +121,6 @@ def _process_invoice(erp, client, today,
                     customer_id=customer_id,
                     amount_cents=round(float(installment["amount"]) * 100),
                     currency=currency,
-                    payment_method_types=payment_method_types,
                     payment_method_id=payment_method_id,
                     off_session=True,
                     confirm=True,
@@ -166,7 +164,6 @@ def _process_invoice(erp, client, today,
             customer_id=customer_id,
             amount_cents=round(amount * 100),
             currency=currency,
-            payment_method_types=payment_method_types,
             payment_method_id=payment_method_id,
             off_session=True,
             confirm=True,

@@ -163,6 +163,27 @@ class PayNowHandlerTests(unittest.TestCase):
         self.assertEqual(self._run(FakeERP({})), (404, {"error": r.INVOICE_NOT_FOUND}))
 
 
+class DashboardManagedMethodsTests(unittest.TestCase):
+    """Current Stripe API versions reject payment_method_types; the offered
+    methods come from the Dashboard's payment method settings instead."""
+
+    def test_setup_intent_omits_payment_method_types(self):
+        seen = {}
+        client = SimpleNamespace(SetupIntent=SimpleNamespace(create=lambda **kw: seen.update(kw)))
+        stripe_client.create_setup_intent(client, customer_id="cus_1")
+        self.assertNotIn("payment_method_types", seen)
+        self.assertTrue(seen["automatic_payment_methods"]["enabled"])
+
+    def test_payment_intent_omits_types_and_never_redirects(self):
+        seen = {}
+        client = SimpleNamespace(PaymentIntent=SimpleNamespace(create=lambda **kw: seen.update(kw)))
+        stripe_client.create_payment_intent(
+            client, customer_id="cus_1", amount_cents=100, currency="usd", metadata={},
+            idempotency_key="k", payment_method_id="pm_1", off_session=True, confirm=True)
+        self.assertNotIn("payment_method_types", seen)
+        self.assertEqual(seen["automatic_payment_methods"], {"enabled": True, "allow_redirects": "never"})
+
+
 class CardErrorTests(unittest.TestCase):
     @staticmethod
     def _declining(message):
