@@ -15,6 +15,7 @@ payments/
     ├── setup_intent/           # POST /setup-intent — issues a SetupIntent for Base44 to confirm with Stripe.js
     ├── attach_payment_method/  # POST /attach-payment-method — writes the confirmed PaymentMethod back onto the ERPNext party
     ├── pay_now/                # POST /pay-now — on-demand one-time payment against an invoice
+    ├── terminal_reader/        # POST /terminal/{readers,charge,status,cancel} — staff charge an invoice on the warehouse card reader (server-driven Stripe Terminal)
     ├── autopay_scan/           # EventBridge (hourly) — finds due autopay invoices/installments, initiates off-session charges
     └── stripe_webhook/         # POST /webhooks/stripe — reconciles payment status into ERPNext Payment Entries
 ```
@@ -26,6 +27,7 @@ Each Lambda directory is `handler.handler` (module `handler.py`, function `handl
 - **Setup (save a payment method)**: Base44 calls `/setup-intent` → gets a `client_secret` → drives Stripe.js/Elements (Payment Element, setup mode) directly with the customer, so raw card/bank details never hit our Lambdas → on success, calls `/attach-payment-method` with the `setup_intent_id`, which re-fetches the SetupIntent server-side (never trusts the client), reads the resulting PaymentMethod (and Mandate, for bank), and writes the IDs onto the ERPNext Customer/Supplier.
 - **Pay Now (one-time, on demand)**: Base44 calls `/pay-now` with an invoice — no saved payment method required. Returns a PaymentIntent `client_secret` for the customer to confirm with a card or bank account right then. The invoice's payment status is only ever updated by the webhook once Stripe confirms the charge, not by this endpoint.
 - **Auto-pay (recurring, off-session)**: the hourly `autopay-scan` Lambda scans ERPNext for invoices with `custom_autopay_enabled=1` that are due, and — for customers with a saved, verified payment method — creates an off-session `PaymentIntent` charged against the saved `custom_stripe_payment_method_id`. Bank auto-pay requires an active mandate + `custom_ach_authorization_date` on file (NACHA); cards don't.
+- **Card reader (warehouse counter)**: staff pick an open Sales Invoice in Base44, which calls `/terminal/charge` with the reader id. The Lambda creates a `card_present` PaymentIntent (API version pinned to `2025-09-30.clover`, because the account default rejects `payment_method_types`) and sends it to the reader. Base44 polls `/terminal/status` until it is approved, declined or cancelled; `/terminal/cancel` stops a waiting charge. The webhook posts the Payment Entry exactly as for Pay Now. A counter decline leaves the invoice untouched, and a partial counter payment does not set `custom_payment_status`.
 - **Reconciliation**: `stripe_webhook` is the single endpoint for all Stripe events (`payment_intent.succeeded`/`payment_intent.payment_failed`/`mandate.updated`/etc.), verified via `Stripe-Signature`. On success it builds+submits a Payment Entry via ERPNext's `get_payment_entry` whitelisted method, idempotent on `Payment Entry.reference_no == payment_intent.id`.
 
 ## Local development
