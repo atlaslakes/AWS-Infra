@@ -125,7 +125,9 @@ def _handle_payment_succeeded(client, erp, payment_intent):
 
     if installment_row:
         _update_installment_row(erp, invoice_doctype, invoice_name, installment_row, {"status": "Completed"})
-    else:
+    elif metadata.get("channel") != "terminal":
+        # A counter (card reader) payment may be partial; the Payment Entry
+        # alone moves the invoice's own status and outstanding amount.
         erp.update(invoice_doctype, invoice_name, {"custom_payment_status": "Completed"})
     return _ok(f"reconciled{'' if pe_name else ' (already done)'}")
 
@@ -137,6 +139,10 @@ def _handle_payment_failed(erp, payment_intent):
     installment_row = metadata.get("installment_row")
     if not invoice_doctype or not invoice_name:
         return _ok("no invoice metadata on payment_intent")
+    if metadata.get("channel") == "terminal":
+        # A card declined at the counter: staff see it on the reader screen and
+        # retry or take another card. Nothing was posted, so nothing to undo.
+        return _ok("terminal decline, invoice left as is")
 
     last_error = payment_intent.get("last_payment_error") or {}
     code = last_error.get("code") or last_error.get("decline_code")
